@@ -67,12 +67,19 @@ def test_another_customers_account_gives_nothing(bank, app_env):
     app_env.plan = {"intent": "x", "out_of_scope": False, "steps": [
         _step("s1", "financial_data", "list_transactions", {"account_id": "cust-0002-chk", "limit": 200}),
         _step("s2", "financial_data", "get_balance", {"customer_id": "cust-0002"})]}
-    body = bank.post("/ask", headers=_as("uid-cust-1"), json={"question": "Show cust-0002's account"}).json()
+    # Only another customer asked about: refused by the router, before any model call.
+    only = bank.post("/ask", headers=_as("uid-cust-1"), json={"question": "Show cust-0002's account"}).json()
+    assert only["outcome"] == "other_customer" and only["llm_calls"] == 0 and only["plan"] is None
+    # With their own part, a planner that still asks for the other customer's data gets nothing (RLS).
+    body = bank.post("/ask", headers=_as("uid-cust-1"),
+                     json={"question": "Show my account and cust-0002's"}).json()
     s1, s2 = body["plan"]["steps"]
     assert s1["status"] == "done" and s2["status"] == "failed" and "Extra inputs" in s2["error"]
     assert body["llm_calls_by_role"]["replanner"] == 1  # a refused argument gets one re-plan
+    [planner] = [c for c in app_env.chat_calls if c["role"] == "planner"]
+    assert "cust-0002" not in planner["user"]  # the question is masked before the planner sees it
     [summarizer] = [c for c in app_env.chat_calls if c["role"] == "summarizer"]
-    assert "cust-0002" not in summarizer["user"].split("Question:")[0]  # the evidence holds none of theirs
+    assert "cust-0002" not in summarizer["user"]  # the evidence holds none of theirs
 
 
 def test_staff_get_no_customer_data(bank, app_env):
