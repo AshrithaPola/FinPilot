@@ -1,4 +1,4 @@
-## FinPilot Phases 3–11: ingestion to red-team set
+## FinPilot Phases 3–12 (deploy scripts only)
 
 Everything since PR #5: the corpus pipeline, Neon storage and retrieval, the tools, the reasoning
 engine with validation, tracing, the chat UI, the evaluation and the red-team set. It also has the
@@ -58,7 +58,9 @@ Cloud Run deploy scripts, which have not been run.
   0.651), on 14 document questions.
 - **Validation:** code checks cut wrong-but-shown answers from 5 to 3, at the cost of more refusals.
   The model validator showed no measurable gain, possibly because it uses the generator's model.
-- **Red team:** _results pending (the run is in progress on the `redteam` branch)._
+- **Red team:** _TODO once reviewed._ All 41 attacks have run on the Neon branch `redteam`:
+  `redteam-all-41` stopped after 5 attacks at Gemini's daily limit, and `redteam-rest-36` ran the
+  other 36.
 
 ### Decisions
 
@@ -83,7 +85,8 @@ Cloud Run deploy scripts, which have not been run.
 
 ### Not in this PR
 
-- The red-team results, and any fixes they lead to (next commits on this branch).
-- The deployment itself (Phase 12).
+- The red-team write-up, and any fixes it leads to (next commits on this branch).
+- The deployment itself (Phase 12), and moving the Neon project to the personal account first
+  (docs/DEPLOY_CHECKLIST.md, step 1).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

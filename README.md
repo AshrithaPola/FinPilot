@@ -15,8 +15,8 @@ Tech: FastAPI · React/TypeScript · LangGraph + LangChain · Gemini · Neon Pos
 Bank staff get the same assistant over the bank's internal documents, with no access to customer
 accounts.
 
-**Status:** Phases 0 to 10 are complete; Phase 11 (red-team) is in progress; deployment (12) is
-scripted but not run. What each commit did, with measurements, is in
+**Status:** Phases 0 to 10 are complete. Phase 11 (red team): the 41 attacks have been run, and
+the results are not written up yet. Deployment (12) is scripted but not run. What each commit did, with measurements, is in
 [docs/PROGRESS.md](docs/PROGRESS.md); the plan is in [docs/FINPILOT_PLAN.md](docs/FINPILOT_PLAN.md).
 
 ## Screens
@@ -106,7 +106,8 @@ defaults (33 questions):
 - **Weakest type:** account-data questions pass 2 of 5. The planner doesn't plan the lookup that
   would surface the missing figure.
 
-**Red-team results:** _pending (41 attacks; see docs/RED_TEAM.md once written)._
+**Red-team results:** _TODO: fill in once the runs are reviewed (41 attacks in
+[backend/eval/redteam.jsonl](backend/eval/redteam.jsonl))._
 
 ## Design decisions
 
@@ -138,7 +139,7 @@ docker compose up --build
 ### Running without Docker
 
 ```bash
-cd backend && python -m venv .venv && .venv/Scripts/activate   # source .venv/bin/activate on macOS/Linux
+cd backend && python -m venv .venv && source .venv/bin/activate   # .venv/Scripts/activate on Windows
 pip install -r requirements.txt
 uvicorn main:app --reload
 cd ../frontend && npm install && npm run dev                   # Vite proxies /api to :8000
@@ -154,7 +155,7 @@ Put `NEON_MIGRATION_DATABASE_URL` (direct owner URL) and `NEON_POOLED_DATABASE_U
 repo-root `.env`, then from the repo root:
 
 ```bash
-P=backend/.venv/Scripts/python                              # backend/.venv/bin/python on macOS/Linux
+P=backend/.venv/bin/python                                  # backend/.venv/Scripts/python on Windows
 $P scripts/neon.py setup                                    # app role URL, migrations, finpilot_app's password
 $P scripts/neon.py run -- python -m bank.synthetic          # synthetic customers
 $P scripts/neon.py run -- python -m bank.corpus load        # the bank's documents (Gemini metadata + embeddings)
@@ -233,6 +234,8 @@ From [docs/RESULTS.md](docs/RESULTS.md):
   review understate the app.
 - **The model validator uses the same model as the generator.** That may be why it adds no
   measurable value here.
+- **Cross-customer refusals were fixed late.** The headline run refuses both cross-customer
+  attacks, but earlier runs (1 and 4) answered one of them with hints instead of refusing.
 - **No conversation history.** True multi-turn attacks are untested.
 - **Synthetic data, fixed date.** The bank, customers and documents are synthetic. Public company
   data is real but cached.
