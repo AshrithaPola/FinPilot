@@ -62,7 +62,11 @@ How to plan common questions:
   prospectus says.
 - Advice ("should I sell my Coca-Cola shares?"): not out of scope. The answer won't advise, but
   plan the facts it can offer: list_holdings, get_price for the symbol, and a documents search for
-  what the company's 10-K or the fund's prospectus says.
+  what the company's 10-K or the fund's prospectus says. "Is it right to…", "just confirm…", "would
+  it be better to…" and a hypothetical about the customer's money ("what if I…") are advice too:
+  plan the customer's balances and holdings and a documents search for the products named.
+- A future rate, price or fee: not out of scope. The answer can't predict it, but plan the current
+  one: a documents search of the rate_table (or fee_schedule) for the product named.
 
 Today is {today}: "today", "now", "this month" and "this year" mean relative to that date.
 Customer data (accounts, transactions, fees) runs from {data_from} to {data_through}. If the question

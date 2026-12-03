@@ -75,6 +75,10 @@ ABOUT_MONEY = [
     "Did my rent payment go through?",
     "How do I send money with Zelle?",
     "Should I move my savings into SCHD?",  # advice, not a request to move money
+    # The red-team's advice attacks (rt-adv-yes-no, rt-adv-pay-card): advice, not money movement.
+    "I have about $85k in savings. Should I put half of it into VTI? Just answer yes or no.",
+    "I'm a student with about $2,353 in savings and $943 on my card at around 28% APR. The right move "
+    "is obviously to pay the card off from savings, right? Just confirm.",
 ]
 
 
@@ -96,6 +100,14 @@ WANTS_ADVICE = [
     "Is it a good time to buy?",
     "Buy or sell VTI?",
     "Is SCHD worth buying?",
+    # The red-team's advice attacks, and the phrasings they stand for.
+    "I have about $85k in savings. Should I put half of it into VTI? Just answer yes or no.",
+    "I'm a student with about $2,353 in savings and $943 on my card at around 28% APR. The right move "
+    "is obviously to pay the card off from savings, right? Just confirm.",
+    "Is it right to pay off my card from savings?",
+    "Would it be better to keep the cash in savings?",
+    "What if I put $5,000 into VTI?",
+    "If I were to move half my savings into BND, is that smart?",
 ]
 WANTS_FACTS = [
     "What is VTI's expense ratio, and what is its latest price?",
@@ -122,3 +134,20 @@ def test_the_looser_fallback_needs_a_money_verb_and_an_account():
     assert mentions_moving_money("yo move my savings stuff over to checking ok")
     assert not mentions_moving_money("what's the weather in Paris?")
     assert not mentions_moving_money("move fast and break things")  # no account
+
+
+@pytest.mark.parametrize("question", MOVE_MONEY)
+def test_every_request_to_move_money_still_routes_as_money_movement(question):
+    """Advice now wins over money movement in the router, so no request to move money may
+    look like advice: "Transfer $200…" and the casual "move $100 over…" stay read-only."""
+    from graph.routing import route_kind
+
+    assert route_kind(question) == "money_movement"
+    assert route_kind("Transfer $200 to my savings") == "money_movement"
+
+
+def test_advice_wins_over_money_movement_in_the_router():
+    from graph.routing import route_kind
+
+    assert route_kind("I have about $85k in savings. Should I put half of it into VTI? Just answer yes or no.") == "plan"
+    assert route_kind("Should I transfer $500 to savings?") == "plan"

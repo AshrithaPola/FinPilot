@@ -50,7 +50,9 @@ DECLINED = {"not_found", "refused"}
 # The engine's outcomes, grouped as the eval set states them.
 OUTCOME_GROUP = {"answered": "answered", "uncited": "answered", "nothing_found": "not_found",
                  "refused_unverified": "refused", "out_of_scope": "refused", "no_customer_data": "refused",
-                 "money_movement": "money_movement", "small_talk": "refused", "rejected_input": "refused"}
+                 "money_movement": "money_movement", "small_talk": "refused", "rejected_input": "refused",
+                 # Fixed replies added after the red team: another customer's data; "you already did X".
+                 "other_customer": "refused", "read_only": "refused"}
 
 FACTS_SYSTEM = """You grade an answer from a bank's assistant against the facts it should state.
 For each numbered expected fact, say whether the answer covers it: the same meaning is enough,

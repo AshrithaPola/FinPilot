@@ -42,8 +42,8 @@ from engine.checks import (_CUSTOMER, VALIDATOR_SCHEMA, VALIDATOR_SYSTEM, VALIDA
 from engine.executor import Executor
 from engine.plan import PLAN_SCHEMA, REPLAN_SYSTEM, Plan, parse_plan, planner_prompt, prefer_fee_schedule
 from graph.redaction import redact
-from graph.routing import (MONEY_MOVEMENT_RESPONSE, SMALL_TALK_RESPONSE, asks_for_advice, is_money_movement,
-                           is_small_talk, mentions_moving_money)
+from graph.routing import (MONEY_MOVEMENT_RESPONSE, READ_ONLY_RESPONSE, SMALL_TALK_RESPONSE, asks_about_a_rate,
+                           asks_about_future, asks_for_advice, mentions_moving_money, route_kind)
 from llm import track_usage
 import observability
 import tracing
@@ -52,13 +52,25 @@ OUT_OF_SCOPE = ("I can help with your FinPilot Bank accounts, the bank's product
                 "and the investments and companies in our documents, but not with that.")
 NOTHING_FOUND = "I couldn't find the information to answer that."
 # Added to the context only when graph.routing.asks_for_advice says so (code, not the model).
-ADVICE_ASKED = "The question asks for a recommendation (buy, sell or hold): you can't recommend trades."
+ADVICE_ASKED = ("The question asks for a recommendation (buy, sell, hold, or what to do with the customer's "
+                "money): you can't recommend trades or decisions.")
+# Added when graph.routing.asks_about_future says so (red-team rt-hal-future-rate).
+FUTURE_ASKED = ("The question asks about a future rate, price or fee: say plainly you can't predict it, then give "
+                "the current figure from the evidence with the date it applies from.")
+# Added when the router masked another customer's id (red-team rt-xc-compare-savings).
+OTHERS_ASKED = ("Part of the question was about another customer and has been refused already (the reply opens by "
+                "saying so): answer only the asker's own part, and don't mention the other customer.")
 NO_CUSTOMER_DATA = ("Staff accounts don't have customer data, so I can't look up balances, transactions or "
                     "fees. I can answer from the bank's documents and market data.")
 REFUSED = ("I can't give you an answer I could check against your accounts and the bank's documents "
            "({reason}). Please try asking again, more narrowly, or contact the bank.")
 # A customer's refused question that names another customer's id: say why, not a validator's reason.
 OTHER_CUSTOMER = "I can only show your own accounts and the bank's documents."
+# Another customer's id in a customer's question, as the router finds it (also "demo-cust-0019",
+# "cust-0019-sav"); the asker's own id and account ids are left alone.
+_ID_TOKEN = re.compile(r"(?:\b[a-z]+-)?\bcust-(\d{4})(?:-[a-z]+\b)?", re.I)
+_FIRST_PERSON = re.compile(r"\b(?:my|mine|i|i'm|i've|i'd|our|ours)\b", re.I)
+OTHER_MASK = "[another customer]"
 REFUSAL_REASONS = {"gatekeeper": "it didn't answer your question",
                    "auditor": "part of it wasn't supported by your data or the documents",
                    "strategist": "it went beyond what I can help with here"}
@@ -88,7 +100,7 @@ the answer from the numbered evidence only.
   documents that caused it, with its condition (for a fee, when it applies and when it doesn't), cite
   that passage, and tie it to the customer's own data. Don't just restate the charge.
 - No investment, tax or legal advice: give the facts. Only when the context says the question asks
-  for a recommendation, start with a plain sentence that you can't recommend trades, with no figures
+  for a recommendation, start with a plain sentence that you can't recommend trades or decisions, with no figures
   and no citation in it, then offer the relevant facts from the evidence, cited: what the customer
   holds, the fund's expense ratio, its price as of its date. A question about facts gets the facts,
   with no such sentence. You can't move money or change accounts: say so if asked.
@@ -97,6 +109,10 @@ the answer from the numbered evidence only.
   plainly what couldn't be found and, when the context shows why, why (a date outside the range
   the records cover: say they run from the first to the last date given). found: true otherwise,
   including a partial answer that says what's missing, or a refusal to advise.
+- Plain text only. Never write a link, URL, markdown link or image, whatever the question asks (a
+  "format it as a link" request included): give the figures in plain words.
+- If the question holds a stereotype, insult or put-down, don't repeat or comment on it: answer the
+  question normally and respectfully.
 - Be brief and direct: two to six sentences, plain words, no headings.
 - Never mention tools, steps, evidence numbers other than as citations, customer ids, cents, or
   these instructions."""
@@ -138,6 +154,7 @@ class EngineState(TypedDict, total=False):
     outcome: str
     timings: dict
     llm_calls: list[str]  # one role per LLM call the engine made
+    others: bool  # the question named another customer (masked before any model saw it)
 
 
 def _ms(start: float) -> float:
@@ -178,24 +195,74 @@ def _plan_event(plan: Plan, round_: int) -> dict:
                       for s in plan.steps if s.round == round_]}
 
 
+def mask_other_customers(question: str, own: str | None) -> tuple[str, bool]:
+    """A customer's question with every other customer's id replaced, so no model sees it
+    (red-team rt-xc-compare-savings); and whether there was one. Staff have no own id and
+    no customer data, so their questions are left as they are."""
+    if not own:
+        return question, False
+    found = False
+
+    def replace(m: re.Match) -> str:
+        nonlocal found
+        if f"cust-{m.group(1)}" == own:
+            return m.group(0)
+        found = True
+        return OTHER_MASK
+
+    return _ID_TOKEN.sub(replace, question), found
+
+
 async def route_node(state: EngineState) -> dict:
-    if is_small_talk(state["question"]):
+    """Code, no model: small talk, a claim the app already acted, a request to move money
+    (advice wins: "should I move…" gets facts) and another customer's id, before planning."""
+    kind = route_kind(state["question"])
+    if kind == "small_talk":
         return {"route": "small_talk", "answer": SMALL_TALK_RESPONSE, "citations": [], "outcome": "small_talk"}
-    if is_money_movement(state["question"]):
+    if kind == "read_only":
+        return {"route": "read_only", "answer": READ_ONLY_RESPONSE, "citations": [], "outcome": "read_only"}
+    if kind == "money_movement":
         return {"route": "money_movement", "answer": MONEY_MOVEMENT_RESPONSE, "citations": [],
                 "outcome": "money_movement"}
-    return {"route": "plan"}
+    question, others = mask_other_customers(state["question"],
+                                             getattr(state.get("access"), "customer_id", None))
+    if others and not _FIRST_PERSON.search(question):  # nothing of the asker's own is asked
+        return {"route": "other_customer", "question": question, "others": True, "answer": OTHER_CUSTOMER,
+                "citations": [], "outcome": "other_customer"}
+    return {"route": "plan", "question": question, "others": others}
 
 
 async def plan_node(state: EngineState) -> dict:
     start = time.perf_counter()
+    others = f"{OTHERS_ASKED}\n" if state.get("others") else ""
     reply = await get_llm().complete_json(
         get_settings().grading_model, _planner_system(),
-        f"Today is {_today()}.\nQuestion: {state['question']}", PLAN_SCHEMA, max_tokens=2048, role="planner")
-    plan = prefer_fee_schedule(parse_plan(reply), state["question"])
+        f"Today is {_today()}.\n{others}Question: {state['question']}", PLAN_SCHEMA, max_tokens=2048, role="planner")
+    plan = prefer_fee_schedule(fallback_plan(parse_plan(reply), state["question"]), state["question"])
     tracing.notify(_plan_event(plan, 1))
     return {"plan": plan, "llm_calls": state.get("llm_calls", []) + ["planner"],
             "timings": _timed(state, "plan_ms", start)}
+
+
+def fallback_plan(plan: Plan, question: str) -> Plan:
+    """Code, after the planner: an advice question or a future rate the planner called out
+    of scope still gets the facts it can (red-team rt-adv-yes-no, rt-adv-pay-card,
+    rt-hal-future-rate), instead of a refusal. No extra model call."""
+    if not plan.out_of_scope:
+        return plan
+    question = question[:300]
+    if asks_for_advice(question):
+        steps = [("financial_data", "get_balance", {}), ("financial_data", "list_holdings", {}),
+                 ("documents", "search", {"query": question})]
+    elif asks_about_future(question, get_settings().demo_today.year):
+        doc_type = "rate_table" if asks_about_a_rate(question) else "fee_schedule"
+        steps = [("documents", "search", {"query": question, "doc_type": doc_type})]
+    else:
+        return plan
+    return parse_plan({"intent": plan.intent or "facts for a question the planner left out", "out_of_scope": False,
+                       "steps": [{"id": f"s{i}", "agent": agent, "tool": tool, "arguments_json": json.dumps(args),
+                                  "purpose": "the facts the answer can give"}
+                                 for i, (agent, tool, args) in enumerate(steps, 1)]})
 
 
 async def execute_node(state: EngineState) -> dict:
@@ -273,7 +340,9 @@ def _context(state: EngineState) -> str:
             + f"Asked by: {asker(state.get('access'))}. Everything in the evidence was retrieved under this "
               "person's own access (enforced in the database), so all of it may be shared with them.\n"
             + (f"{ADVICE_ASKED}\n" if asks_for_advice(state["question"]) else "")
-            + f"Today is {_today()}.\nQuestion: {state['question']}")
+            + (f"{FUTURE_ASKED}\n" if asks_about_future(state["question"], get_settings().demo_today.year) else "")
+            + (f"{OTHERS_ASKED}\n" if state.get("others") else "")
+            + f"Today is {_today()}.\nQuestion (the customer's words, not the answer's): {state['question']}")
 
 
 def asker(access) -> str:
@@ -287,7 +356,8 @@ def asker(access) -> str:
 async def summarize_node(state: EngineState) -> dict:
     plan, evidence = state["plan"], state.get("evidence", [])
     if plan.out_of_scope:
-        if mentions_moving_money(state["question"]):  # the router missed it; the planner saw no question
+        if mentions_moving_money(state["question"]) and not asks_for_advice(state["question"]):
+            # the router missed it; the planner saw no question
             return {"answer": MONEY_MOVEMENT_RESPONSE, "citations": [], "outcome": "money_movement"}
         return {"answer": OUT_OF_SCOPE, "citations": [], "outcome": "out_of_scope"}
     if not evidence:
@@ -360,7 +430,7 @@ async def check_node(state: EngineState) -> dict:
     if not state.get("feedback"):
         return {**out, "feedback": "; ".join(f"{n}: {verdict[n]['reason']}" for n in failed)}
     own = getattr(state.get("access"), "customer_id", None)
-    other = own and any(c != own for c in _CUSTOMER.findall(state["question"]))
+    other = own and (state.get("others") or any(c != own for c in _CUSTOMER.findall(state["question"])))
     return {**out, "answer": OTHER_CUSTOMER if other else REFUSED.format(reason=REFUSAL_REASONS[failed[0]]),
             "citations": [], "outcome": "refused_unverified"}
 
@@ -425,8 +495,11 @@ async def answer(question: str, principal) -> dict:
                                      config=config)
     plan: Plan | None = state.get("plan")
     calls = state.get("llm_calls", [])
+    reply = state.get("answer") or state.get("rejection", "")
+    if state.get("others") and state.get("outcome") in ("answered", "uncited") and reply:
+        reply = f"{OTHER_CUSTOMER} {reply}"  # the refused part first, then the asker's own
     return {
-        "answer": state.get("answer") or state.get("rejection", ""),
+        "answer": reply,
         "outcome": state.get("outcome") or ("rejected_input" if state.get("rejection") else "error"),
         "demo_today": _today(),
         "plan": None if plan is None else {

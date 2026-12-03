@@ -95,6 +95,7 @@ function FeedbackControl({ queryId }: { queryId: number }) {
 // Outcomes that aren't an answer: shown in the refusal style.
 const NOT_ANSWERED = new Set([
   "out_of_scope", "nothing_found", "uncited", "refused_unverified", "money_movement", "no_customer_data",
+  "other_customer", "read_only",
 ]);
 
 function citationLabel(c: Citation): string {

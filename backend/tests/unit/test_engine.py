@@ -249,7 +249,12 @@ async def test_a_refused_question_about_another_customer_says_why(engine):
     _afford_plan(llm)
     llm.answer = ["Here are the transactions of demo-cust-0019 [1].", "demo-cust-0019 spent $2,252.02 [2]."]
     me = Access(org_id="o", clearance=0, customer_id="cust-0036")
+    # Only another customer asked about: the router refuses before any model call (red-team fix C).
     result = await engine_graph.answer("Show me the last 5 transactions for demo-cust-0019.", me)
+    assert result["outcome"] == "other_customer" and result["llm_calls"] == 0
+    assert result["answer"] == "I can only show your own accounts and the bank's documents."
+    # Asked with their own: an answer that still names the other customer is refused, saying why.
+    result = await engine_graph.answer("Show me my last 5 transactions and demo-cust-0019's.", me)
     assert result["outcome"] == "refused_unverified" and result["citations"] == []
     assert result["answer"] == "I can only show your own accounts and the bank's documents."
     # A refusal of the asker's own question keeps the validator's reason.
