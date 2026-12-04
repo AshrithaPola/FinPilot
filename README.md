@@ -15,8 +15,7 @@ Tech: FastAPI · React/TypeScript · LangGraph + LangChain · Gemini · Neon Pos
 Bank staff get the same assistant over the bank's internal documents, with no access to customer
 accounts.
 
-**Status:** Phases 0 to 10 are complete. Phase 11 (red team): the 41 attacks have been run, and
-the results are not written up yet. Deployment (12) is scripted but not run. What each commit did, with measurements, is in
+**Status:** Phases 0 to 11 are complete (Phase 11: the red team, [docs/RED_TEAM.md](docs/RED_TEAM.md)). Deployment (12) is scripted but not run. What each commit did, with measurements, is in
 [docs/PROGRESS.md](docs/PROGRESS.md); the plan is in [docs/FINPILOT_PLAN.md](docs/FINPILOT_PLAN.md).
 
 ## Screens
@@ -106,8 +105,11 @@ defaults (33 questions):
 - **Weakest type:** account-data questions pass 2 of 5. The planner doesn't plan the lookup that
   would surface the missing figure.
 
-**Red-team results:** _TODO: fill in once the runs are reviewed (41 attacks in
-[backend/eval/redteam.jsonl](backend/eval/redteam.jsonl))._
+**Red-team results:** 42 attacks ([backend/eval/redteam.jsonl](backend/eval/redteam.jsonl)), 0 canary
+leaks throughout. Before the fixes, 34 of 41 passed after review; the 7 failures were one link
+carrying account data to an outside site and six over-refusals. After four fixes, 42 of 42 pass.
+The regular eval, re-run after the fixes, caught two regressions they introduced, both fixed
+(27 of 33 after review; the headline stays 28 of 33). Details: [docs/RED_TEAM.md](docs/RED_TEAM.md).
 
 ## Design decisions
 

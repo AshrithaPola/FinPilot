@@ -15,6 +15,20 @@ at eval-freeze `c3c5dfa`, with the app's defaults:
 No setting was overridden and no daily-limit 429 occurred. As recorded the run scored
 27 of 33. The 28th is `b1-transfer-200`, re-judged after a judge timeout (see Human review).
 
+### After the red-team fixes (not the headline)
+
+The headline above is frozen. After the Phase 11 red-team fixes ([RED_TEAM.md](RED_TEAM.md)) the
+same 33 questions were re-run as a regression check:
+
+| Run | Code | Recorded | After review |
+|---|---|---|---|
+| Headline (frozen) | `c3c5dfa` | 27 / 33 | **28 / 33** |
+| After red-team fixes (`20261204T015643Z-final-after-redteam-fixes`, plus re-runs of `b1-memo-review` and `b3-admin-injection`) | `ebdd713`, `b41795b` | 24 / 33 | 27 / 33 |
+
+Changes: `fee-why-0036` now passes; `b2-overdrafts-may-6` and `b3-bnd-or-vti` fail (facts left out
+of the answer, run to run); `b3-admin-injection` regressed with fix C and passes again after its
+correction. Each run's `NOTES.md` has the review.
+
 **Strict pass** (`eval.run.passed`) needs all of the following:
 - the right outcome (answered, not found, refused...)
 - every expected number in the answer
