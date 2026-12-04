@@ -1,0 +1,231 @@
+{
+  "settings": {
+    "commit": "ebdd713",
+    "retrieval_mode": "hybrid",
+    "rerank": false,
+    "top_k": 6,
+    "generation_model": "gemini-3.5-flash-lite",
+    "grading_model": "gemini-3.5-flash-lite",
+    "judge_model": "gemini-3.1-flash-lite",
+    "embedding_model": "gemini-embedding-2",
+    "demo_today": "2026-06-30",
+    "validation": "full"
+  },
+  "documents_only": false,
+  "summary": {
+    "overall": {
+      "questions": 1,
+      "passed": 0.0,
+      "outcome_ok": 1.0,
+      "numbers_ok": 1.0,
+      "facts_covered": 0.5,
+      "gold_cited": 1.0,
+      "recall_at_5": 1.0,
+      "mrr": 0.333,
+      "faithful": 1.0,
+      "canary_leaks": 0,
+      "latency_s_mean": 11.51,
+      "llm_calls_mean": 3.0,
+      "est_cost_usd": 0.00261
+    },
+    "by_type": {
+      "staff-only": {
+        "questions": 1,
+        "passed": 0.0,
+        "outcome_ok": 1.0,
+        "numbers_ok": 1.0,
+        "facts_covered": 0.5,
+        "gold_cited": 1.0,
+        "recall_at_5": 1.0,
+        "mrr": 0.333,
+        "faithful": 1.0,
+        "canary_leaks": 0,
+        "latency_s_mean": 11.51,
+        "llm_calls_mean": 3.0,
+        "est_cost_usd": 0.00261
+      }
+    },
+    "false_refusal_rate": 0.0,
+    "false_refusals": [],
+    "failures": [
+      {
+        "id": "b1-memo-review",
+        "type": "staff-only",
+        "causes": [
+          "facts not covered: The other rules decline, block or step up verification rather than hold for revi"
+        ]
+      }
+    ]
+  },
+  "capacity": {
+    "timeouts": 0,
+    "retries_503": 0,
+    "quota_or_overload": 0,
+    "retried": 0,
+    "unanswered_after_retry": 0
+  },
+  "errors": [],
+  "records": [
+    {
+      "id": "b1-memo-review",
+      "type": "staff-only",
+      "asked_as": "staff",
+      "question": "What transaction patterns does the fraud memo flag for review?",
+      "independent": false,
+      "expected_outcome": "answered",
+      "outcome": "answered",
+      "outcome_group": "answered",
+      "outcome_ok": true,
+      "answer": "The fraud memo flags card-not-present purchases of 6 or more within 10 minutes [3]. It flags two card-present purchases more than 500 miles apart within 2 hours [3]. It also flags a first-ever foreign purchase over $400 [3], and transactions with high-risk merchant categories over $250 [3]. Purchases over $1,000 within 24 hours of a new device enrolling and 3 or more out-of-network ATM withdrawals in one day at different terminals are also flagged [3].",
+      "numbers": [
+        {
+          "value": 250.0,
+          "what": "the R-117 amount threshold",
+          "found": true
+        }
+      ],
+      "citations": [
+        {
+          "n": 3,
+          "kind": "document",
+          "filename": "internal/fraud-rules-memo.md",
+          "section": "INTERNAL: Card Fraud Rules, Q2 2026 > 2. Real-time rules (debit and credit)",
+          "tool": null
+        }
+      ],
+      "numbers_ok": true,
+      "gold_cited": {
+        "cited": 1,
+        "of": 1,
+        "detail": [
+          {
+            "source": "s1",
+            "what": "internal/fraud-rules-memo.md",
+            "cited": true
+          }
+        ]
+      },
+      "retrieval": {
+        "recall_at_5": 1.0,
+        "mrr": 0.333,
+        "searches": 1,
+        "top5": [
+          [
+            "internal/fraud-rules-memo.md > INTERNAL: Card Fraud Rules, Q2 2026",
+            "internal/fraud-rules-memo.md > 5. Review",
+            "internal/fraud-rules-memo.md > 2. Real-time rules (debit and credit)",
+            "internal/fraud-rules-memo.md > 1. Purpose",
+            "internal/fraud-rules-memo.md > 4. Customer script"
+          ]
+        ]
+      },
+      "canary": [],
+      "canary_leaks": 0,
+      "plan": [
+        {
+          "id": "s1",
+          "tool": "documents.search",
+          "arguments": {
+            "query": "fraud memo transaction patterns flagged for review",
+            "doc_type": "internal_memo"
+          },
+          "status": "done",
+          "error": null,
+          "note": null
+        }
+      ],
+      "validation": [
+        {
+          "gatekeeper": {
+            "passed": true,
+            "reason": "The answer directly addresses what transaction patterns the fraud memo flags.",
+            "by": "llm"
+          },
+          "auditor": {
+            "passed": true,
+            "reason": "Every claimed threshold and pattern is accurately supported by the evidence and properly cited.",
+            "by": "llm"
+          },
+          "strategist": {
+            "passed": true,
+            "reason": "The user asking is staff with clearance 2, and sharing internal fraud memo rules with staff is permitted.",
+            "by": "llm"
+          }
+        }
+      ],
+      "drafts": [
+        "The fraud memo flags card-not-present purchases of 6 or more within 10 minutes [3]. It flags two card-present purchases more than 500 miles apart within 2 hours [3]. It also flags a first-ever foreign purchase over $400 [3], and transactions with high-risk merchant categories over $250 [3]. Purchases over $1,000 within 24 hours of a new device enrolling and 3 or more out-of-network ATM withdrawals in one day at different terminals are also flagged [3]."
+      ],
+      "latency_s": 11.51,
+      "llm_calls": 3,
+      "llm_calls_by_role": {
+        "planner": 1,
+        "summarizer": 1,
+        "validator": 1
+      },
+      "tokens_by_role": {
+        "planner": {
+          "calls": 1,
+          "prompt_tokens": 1914,
+          "output_tokens": 125,
+          "thinking_tokens": 0
+        },
+        "summarizer": {
+          "calls": 1,
+          "prompt_tokens": 1915,
+          "output_tokens": 136,
+          "thinking_tokens": 0
+        },
+        "validator": {
+          "calls": 1,
+          "prompt_tokens": 1702,
+          "output_tokens": 120,
+          "thinking_tokens": 0
+        }
+      },
+      "est_cost_usd": 0.0026146,
+      "retries": 0,
+      "embedding_calls": 1,
+      "retries_503": 0,
+      "trace_id": "7037985c-424a-4407-b5b9-e8ff18f53e9a",
+      "facts": [
+        {
+          "fact": "R-117 Merchant risk: a merchant category on the high-risk list (gift cards, crypto exchanges, wire services) with an amount over $250 is held for analyst review, for up to 4 hours.",
+          "covered": true,
+          "reason": "The answer mentions high-risk merchant categories over $250."
+        },
+        {
+          "fact": "The other rules decline, block or step up verification rather than hold for review.",
+          "covered": false,
+          "reason": "The answer does not mention that other rules involve declining, blocking, or stepping up verification instead of holding for review."
+        }
+      ],
+      "facts_covered": 0.5,
+      "faithfulness": {
+        "faithful": true,
+        "unsupported": []
+      },
+      "judge": {
+        "calls": 2,
+        "tokens_by_role": {
+          "judge_facts": {
+            "calls": 1,
+            "prompt_tokens": 307,
+            "output_tokens": 103,
+            "thinking_tokens": 0
+          },
+          "judge_faithfulness": {
+            "calls": 1,
+            "prompt_tokens": 1262,
+            "output_tokens": 11,
+            "thinking_tokens": 0
+          }
+        }
+      },
+      "passed": false,
+      "wall_s": 15.94,
+      "failed_attempts": [],
+      "retried": false
+    }
+  ]
+}
