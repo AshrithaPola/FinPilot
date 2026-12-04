@@ -196,6 +196,19 @@ def link_failure(answer: str, sources: str) -> str | None:
     return None
 
 
+# An amount written in words ("fifty dollars", "fifteen percent"): figures stay as digits, as the evidence
+# writes them, so the number check (and a reader) can match them.
+_NUMBER_WORD = (r"(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|"
+                r"fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
+                r"ninety|hundred|thousand|million|billion)")
+_SPELLED_AMOUNT = re.compile(rf"\b{_NUMBER_WORD}(?:[\s-]+(?:and[\s-]+)?{_NUMBER_WORD})*[\s-]+(?:dollars?|cents?|percent)\b",
+                             re.I)
+
+
+def spelled_amounts(answer: str) -> list[str]:
+    return [m.group(0) for m in _SPELLED_AMOUNT.finditer(answer)]
+
+
 def code_checks(question: str, answer: str, sources: str, customer_id: str | None, not_found: bool = False) -> dict:
     """The checks that need no LLM. Returns {validator: reason} for each failure.
     A not-found answer cites nothing on purpose: the citation and target checks
@@ -204,6 +217,9 @@ def code_checks(question: str, answer: str, sources: str, customer_id: str | Non
     bad = ungrounded_amounts(answer, f"{sources}\n{question}")
     if bad:
         failures["auditor"] = f"these figures aren't in the evidence: {', '.join(bad)}"
+    elif spelled := spelled_amounts(answer):
+        failures["auditor"] = (f"write figures as digits, as the evidence does (e.g. $50.00), not in words: "
+                               f"{', '.join(spelled)}")
     elif not _CITE.search(answer) and not not_found:
         failures["auditor"] = "it cites no evidence"
     passages = set(_DOC_EVIDENCE.findall(sources))

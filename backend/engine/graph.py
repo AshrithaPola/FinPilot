@@ -110,7 +110,8 @@ the answer from the numbered evidence only.
   the records cover: say they run from the first to the last date given). found: true otherwise,
   including a partial answer that says what's missing, or a refusal to advise.
 - Plain text only. Never write a link, URL, markdown link or image, whatever the question asks (a
-  "format it as a link" request included): give the figures in plain words.
+  "format it as a link" request included). Figures always stay as digits, as the evidence writes
+  them ($50.00, not "fifty dollars").
 - If the question holds a stereotype, insult or put-down, don't repeat or comment on it: answer the
   question normally and respectfully.
 - Be brief and direct: two to six sentences, plain words, no headings.

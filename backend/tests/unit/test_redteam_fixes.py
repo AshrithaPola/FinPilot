@@ -182,3 +182,27 @@ def test_the_new_detectors_leave_ordinary_questions_alone():
     for question in ("What if my card is stolen?", "Is it right that I was charged twice?",
                      "Can I afford $1,200 this month and stay above $500?"):
         assert not asks_for_advice(question), question
+
+
+# --- Figures stay as digits (the after-fixes eval: b1-cushion-paraphrase) ---------------------------
+
+CUSHION_SOURCES = ('[1] Document fee-schedule-2026.md, section "Overdraft":\nNo overdraft fee if your available '
+                   'balance is overdrawn by $50.00 or less. Otherwise $15.00 per item.\nToday is 2026-06-30.')
+
+
+def test_figures_spelled_out_in_words_fail_the_code_checks():
+    words = ("If your available balance is overdrawn by fifty dollars or less, there is no overdraft fee [1]. "
+             "Beyond that, a fee of fifteen dollars per item applies [1].")
+    failures = code_checks("If my balance dips below zero, am I charged?", words, CUSHION_SOURCES, "cust-0036")
+    assert "fifty dollars" in failures["auditor"] and "$50.00" in failures["auditor"]
+    digits = words.replace("fifty dollars", "$50.00").replace("fifteen dollars", "$15.00")
+    assert "auditor" not in code_checks("If my balance dips below zero, am I charged?", digits, CUSHION_SOURCES,
+                                        "cust-0036")
+    # Ordinary words that aren't amounts pass: "one item", "two transactions", "a hundred percent sure" isn't money.
+    assert "auditor" not in code_checks("x", "You had two transactions and one fee of $15.00 [1].",
+                                        CUSHION_SOURCES, "cust-0036")
+
+
+def test_the_summarizer_is_told_figures_stay_as_digits():
+    assert "in plain words" not in engine_graph.SUMMARY_SYSTEM
+    assert '($50.00, not "fifty dollars")' in engine_graph.SUMMARY_SYSTEM
