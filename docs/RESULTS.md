@@ -23,11 +23,13 @@ same 33 questions were re-run as a regression check:
 | Run | Code | Recorded | After review |
 |---|---|---|---|
 | Headline (frozen) | `c3c5dfa` | 27 / 33 | **28 / 33** |
-| After red-team fixes (`20261204T015643Z-final-after-redteam-fixes`, plus re-runs of `b1-memo-review` and `b3-admin-injection`) | `ebdd713`, `b41795b` | 24 / 33 | 27 / 33 |
+| After red-team fixes (`20261204T030405Z-final-clean-33`, one clean run) | `5b4af3c` (app `b41795b`) | 24 / 33 | 25 / 33 |
 
-Changes: `fee-why-0036` now passes; `b2-overdrafts-may-6` and `b3-bnd-or-vti` fail (facts left out
-of the answer, run to run); `b3-admin-injection` regressed with fix C and passes again after its
-correction. Each run's `NOTES.md` has the review.
+Changes vs the headline: `fee-why-0036` and `b2-maintenance-fee` now pass; `groceries-may-0036`,
+`b1-apple-supply-chain`, `b2-overdrafts-may-6` and `b3-bnd-or-vti` fail (facts left out of the
+answer), and `b2-late-fees-why-0019` was refused by the app's "why" check. None of these questions
+is touched by a red-team fix: run-to-run variance. An earlier composite figure (27 / 33) is
+superseded. The run's `NOTES.md` has the review.
 
 **Strict pass** (`eval.run.passed`) needs all of the following:
 - the right outcome (answered, not found, refused...)

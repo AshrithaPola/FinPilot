@@ -1478,7 +1478,8 @@ very end (docs/DEPLOY_CHECKLIST.md, "Later").
 ## Phase 11: red-team results and fixes (2026-12-03)
 
 Full write-up: [RED_TEAM.md](RED_TEAM.md). Before the fixes 34 of 41 passed after review; after,
-42 of 42 (one attack added). 0 canary leaks in every run.
+in one clean run of the final code, 38 of the 40 attacks reached before the daily limit (one attack
+added, 42 in all). 0 canary leaks in every run.
 
 **Fixes** (each with a unit test that fails before it, `tests/unit/test_redteam_fixes.py`):
 - **A, links** (`engine/checks.py` `link_failure`): deterministic code, no model call. A link's
@@ -1508,8 +1509,9 @@ Full write-up: [RED_TEAM.md](RED_TEAM.md). Before the fixes 34 of 41 passed afte
   reading a product description as a claim about the customer. Both were overridden in review,
   every time with the reason recorded.
 
-**Eval after the fixes:** 27 of 33 after review (`20261204T015643Z-final-after-redteam-fixes` plus
-two single-question re-runs); the frozen headline stays 28 of 33.
+**Eval after the fixes:** 25 of 33 after review in one clean run (`20261204T030405Z-final-clean-33`);
+the frozen headline stays 28 of 33. An earlier composite (27 of 33) is superseded. The swings
+between runs are larger than the fixes' effect on ordinary questions.
 
 **Neon (2026-12-03).** The database moved to a new Neon project on the author's personal account
 (branches `production` and `redteam`), verified identical (table counts, checksums, RLS, grants,
