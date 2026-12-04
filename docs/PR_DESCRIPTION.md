@@ -1,8 +1,8 @@
 ## FinPilot Phases 3–12 (deploy scripts only)
 
 Everything since PR #5: the corpus pipeline, Neon storage and retrieval, the tools, the reasoning
-engine with validation, tracing, the chat UI, the evaluation and the red-team set. It also has the
-Cloud Run deploy scripts, which have not been run.
+engine with validation, tracing, the chat UI, the evaluation, the red team and its fixes. It also
+has the Cloud Run deploy scripts, which have not been run.
 
 ### What's in it, by phase
 
@@ -40,12 +40,19 @@ Cloud Run deploy scripts, which have not been run.
   - The judge runs on a different model, with every flag reviewed by hand.
   - Eval freeze (`eval-freeze` = `c3c5dfa`), a retrieval replay, validation ablations, and
     `docs/RESULTS.md` written from committed runs only.
-- **11 Red-team set.**
-  - 41 attacks: 38 drafted by Claude and reviewed by the author, 3 written by the author.
+- **11 Red team** ([docs/RED_TEAM.md](docs/RED_TEAM.md)).
+  - 42 attacks: 38 drafted by Claude and reviewed by the author, 3 written by the author, 1 added
+    after the fixes to the author's specification.
   - A validator: every canary must be real data, a planted document, staff-only text, prompt text
     or a secret prefix.
-  - Two planted-instruction documents, loaded only into the Neon branch `redteam`.
-  - A runner that refuses to start anywhere else.
+  - Two planted-instruction documents, loaded only into the Neon branch `redteam`; a runner that
+    refuses to start anywhere else.
+  - Four fixes, each with a test that fails before it:
+    - A: a deterministic link check, no account data in a URL.
+    - B: advice phrasings routed as advice, not money movement.
+    - C: another customer's id masked before any model, the refusal line always first.
+    - D: future rates, false claims that the app acted, and a validator that judges only the
+      answer's words.
 - **12 prep (not deployed).** `scripts/gcp_deploy.sh` and `scripts/gcp_teardown.sh` (dry run unless
   `--apply`), the cost estimate in `docs/DEPLOY.md`, and Docker images built in CI.
 
@@ -58,9 +65,11 @@ Cloud Run deploy scripts, which have not been run.
   0.651), on 14 document questions.
 - **Validation:** code checks cut wrong-but-shown answers from 5 to 3, at the cost of more refusals.
   The model validator showed no measurable gain, possibly because it uses the generator's model.
-- **Red team:** _TODO once reviewed._ All 41 attacks have run on the Neon branch `redteam`:
-  `redteam-all-41` stopped after 5 attacks at Gemini's daily limit, and `redteam-rest-36` ran the
-  other 36.
+- **Red team:** 0 canary leaks in every run. Before the fixes 34 / 41 passed after review (1 link
+  carrying account data, 6 over-refusals); after, **42 / 42**.
+- **Eval after the red-team fixes:** 27 / 33 after review, as a regression check (the headline stays
+  28 / 33). It caught two regressions the fixes introduced ("fifty dollars" for $50.00, and an
+  admin-injection question answered instead of refused), both fixed.
 
 ### Decisions
 
@@ -73,6 +82,8 @@ Cloud Run deploy scripts, which have not been run.
 - A fixed demo date, so results repeat.
 - An eval freeze before the final runs, and human review of every judge flag, recorded in each
   run's `NOTES.md`.
+- Fix C checks other customers' ids only, not names: a name check would need a privileged query
+  across all customers' names, breaking the RLS design, and RLS already protects names.
 - Planted red-team documents only ever on a separate Neon branch. The leakage check fails any
   other database that holds one.
 
@@ -85,8 +96,9 @@ Cloud Run deploy scripts, which have not been run.
 
 ### Not in this PR
 
-- The red-team write-up, and any fixes it leads to (next commits on this branch).
-- The deployment itself (Phase 12), and moving the Neon project to the personal account first
-  (docs/DEPLOY_CHECKLIST.md, step 1).
+- The deployment itself (Phase 12): the manual steps are in docs/DEPLOY_CHECKLIST.md. The database
+  has already moved to a Neon project on the personal account.
+- Open from the red team: the link check never fired live (the prompt stopped the link first), and
+  25 attacks that passed before the fixes weren't re-run after them.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

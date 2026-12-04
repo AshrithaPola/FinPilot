@@ -7,156 +7,99 @@ depends on nothing tied to your university account.
 
 Nothing here prints a secret. Values go into the repo-root `.env` (gitignored), never into the repo.
 
-## 1. Move the Neon project to your personal Neon account
+## 1. Neon: done (2026-12-03)
 
-Do this before deploying. The deploy copies `NEON_APP_DATABASE_URL` into Secret Manager, so the
-database should already be where it will stay.
+The database is already in the new Neon project "finpilot" on polaashritha@gmail.com, with the
+branches `production` and `redteam`. It was copied from the old university project and verified
+identical (table counts, checksums, RLS, grants, `finpilot_app` NOBYPASSRLS, the leakage check).
+`NEON_APP_DATABASE_URL` in `.env` points at the new project, and that's what the deploy copies into
+Secret Manager.
 
-**From:** the Neon account ashritha@umd.edu, project `my-first-project`.
-**To:** the Neon account polaashritha@gmail.com.
+Later, once you're happy with the live app: delete the old project in the university Neon account
+(ashritha@umd.edu, `my-first-project`). Nothing uses it any more.
 
-Neon's own page: [Transfer projects](https://neon.com/docs/manage/orgs-project-transfer) (updated
-2026-12-01). Re-read it before you start, because this feature has changed recently.
+## 2. Create the GCP project for the app, with billing and a $5 budget
 
-### 1a. Before the transfer
+Do this in the browser, signed in as **polaashritha@gmail.com** (check the account picker, top
+right, on every page).
 
-- **Sign up** for Neon as polaashritha@gmail.com, if you haven't. Signing up creates a free
-  organization.
-- **Remove the project's integrations** (GitHub, Vercel, and so on) under the project's
-  Integrations page. With one still active, the transfer fails with a 422 error.
-- **Check that the destination has room.** The Gmail account's plan must allow one more project,
-  and allow the project's settings. For example, a history (restore) window longer than the Free
-  plan allows blocks the move. Check the
-  [plans page](https://neon.com/docs/introduction/plans) against the project's Settings.
-- **Let nothing run against the database** during the move (no eval, red-team or `neon.py` job).
-- **Note the two branches:** `production` and `redteam` (`NEON_REDTEAM_DATABASE_URL`).
-  The experiment branch was deleted, so `NEON_BRANCH_DATABASE_URL` in `.env` is stale and can
-  go. The docs don't say what happens to child branches, so
-  check them afterwards (1c).
+1. **Create the project:** [console.cloud.google.com/projectcreate](https://console.cloud.google.com/projectcreate).
+   - Project name: `FinPilot`.
+   - Project ID: click **Edit** under the name and pick one, e.g. `finpilot-<something-unique>`
+     (lowercase, digits, hyphens; it can't be changed later). Write it down: it's `PROJECT_ID` below.
+   - Organization / location: "No organization".
+   - **Create**.
+2. **A billing account**, if you don't have one:
+   [console.cloud.google.com/billing](https://console.cloud.google.com/billing) > **Create account**,
+   add a card. (A new account may offer free-trial credit; either way the app should cost cents.)
+3. **Link billing to the project:**
+   [console.cloud.google.com/billing/linkedaccount](https://console.cloud.google.com/billing/linkedaccount)
+   with the project selected at the top > **Link a billing account** > choose it > **Set account**.
+   The page should then show the billing account's name.
+4. **The $5 budget:** [console.cloud.google.com/billing/budgets](https://console.cloud.google.com/billing/budgets)
+   > **Create budget**.
+   - Name: `finpilot-<PROJECT_ID>` (exactly this, so the deploy script sees it and doesn't make a
+     second one).
+   - Scope: Projects = only the FinPilot project. Leave the other options as they are.
+   - Amount: **Specified amount, $5**.
+   - Actions: thresholds at **50%, 90% and 100%** of actual spend, with email alerts to billing
+     admins.
+   - **Finish**.
 
-### 1b. The transfer: route A, a claim link (try this first)
+   If you skip this, the deploy script creates the same budget itself. A budget only sends emails;
+   it never stops spending. The bill is bounded by the cap of 2 Cloud Run instances.
 
-1. Signed in as ashritha@umd.edu: the project's **Settings > General > Transfer project > Create
-   claim link**. The link expires after 24 hours.
-2. Open the link signed in as polaashritha@gmail.com and pick the organization that receives the
-   project.
+## 3. Create the deploy Gemini key in a second project, with billing off
 
-Caveat: Neon's claimable-database guide says the API behind claim links is in private preview. If
-**Create claim link** isn't offered, use route B.
+A Gemini key takes on its project's billing status: a key from a billed project is charged per
+token. So the deployed app's key comes from a **separate project with no billing**. It must also be
+a different project from the one behind your eval key, `GEMINI_API_KEY`, so demo traffic doesn't use
+up the eval key's daily limit (500 generator requests a day per project).
 
-### 1b. The transfer: route B, through an organization (if A isn't offered)
+1. **Find the eval key's project,** so you don't reuse it:
+   [aistudio.google.com/apikey](https://aistudio.google.com/apikey) lists each key with its project.
+   Note the project of the key that's in `.env` as `GEMINI_API_KEY` (match it by its last four
+   characters; don't paste the key anywhere).
+2. **Create the key project:** [console.cloud.google.com/projectcreate](https://console.cloud.google.com/projectcreate).
+   - Name: `FinPilot Gemini`; Project ID e.g. `finpilot-gemini-<something-unique>`. This is
+     `KEY_PROJECT`.
+   - It must differ from both `PROJECT_ID` and the eval key's project.
+   - **Don't link billing.**
+3. **Check billing is off:** [console.cloud.google.com/billing/projects](https://console.cloud.google.com/billing/projects)
+   lists the projects linked to your billing account. `KEY_PROJECT` must **not** be there. (Or open
+   [console.cloud.google.com/billing/linkedaccount](https://console.cloud.google.com/billing/linkedaccount)
+   with `KEY_PROJECT` selected: it should say the project has no billing account.)
+4. **Create the key:** [aistudio.google.com/apikey](https://aistudio.google.com/apikey) > **Create
+   API key** > choose `KEY_PROJECT`. If it isn't in the list, use the project picker's import option
+   to add it first. The key should show as free tier.
+5. **Put both values in the repo-root `.env`** (in VS Code, then save; never in the repo):
 
-This route follows from Neon's rules for transfers between organizations. **Neon doesn't
-document it as a user-to-user handoff**, so treat it as an inference.
+   ```
+   DEPLOY_GEMINI_API_KEY=<the new key>
+   DEPLOY_GEMINI_PROJECT_ID=<KEY_PROJECT>
+   ```
 
-1. Signed in as polaashritha@gmail.com: in your organization's **People** settings, invite
-   ashritha@umd.edu as a member with a role that can create projects (Admin is simplest).
-2. Accept the invite as ashritha@umd.edu.
-3. Still as ashritha@umd.edu (Admin of the source organization): **Settings > General > Transfer
-   project**, and choose the Gmail account's organization.
-   - Between organizations, the destination plan must be the same tier or higher than the source.
-     Free to Free is fine.
-4. As polaashritha@gmail.com, remove ashritha@umd.edu from the organization.
+With `--apply`, the deploy script refuses to run unless the key differs from `GEMINI_API_KEY`,
+`KEY_PROJECT` differs from `PROJECT_ID`, and gcloud shows billing off for `KEY_PROJECT`. If gcloud
+can't read that project's billing, it refuses too; only if you've checked billing is off yourself,
+override with `DEPLOY_KEY_PROJECT_UNBILLED=yes`.
 
-### 1c. After the transfer: what changes in `.env`
-
-Neon's docs say a transfer changes neither the credentials nor the connection string. So
-**`.env` needs no change** if you rotate nothing. These are the four Neon values in use:
-
-| Key | Who it is | Changes if... |
-|---|---|---|
-| `NEON_MIGRATION_DATABASE_URL` | owner, `production`, direct host | you reset the owner's password |
-| `NEON_POOLED_DATABASE_URL` | owner, `production`, pooled host | you reset the owner's password |
-| `NEON_REDTEAM_DATABASE_URL` | owner, branch `redteam` | you reset the owner's password on that branch |
-| `NEON_APP_DATABASE_URL` | `finpilot_app`, pooled host | you rotate the app password (below) |
-
-**Recommended: reset the owner password.** ashritha@umd.edu has known it, and Neon's guide
-suggests a reset after a claim. In the console, **Roles > the owner role > Reset password**,
-on each branch. Then paste the new password into the three owner URLs above, changing only the
-password part.
-
-**Optional: rotate `finpilot_app`'s password.** Delete the `NEON_APP_DATABASE_URL` line from
-`.env`, then run:
-
-```bash
-backend/.venv/bin/python scripts/neon.py setup             # writes a new app URL, re-runs migrations, sets the password
-backend/.venv/bin/python scripts/neon.py --redteam setup   # the same password on redteam
-```
-
-The `redteam` branch takes `finpilot_app`'s password from `NEON_APP_DATABASE_URL`, so it needs
-its own `setup` after a rotation.
-
-**Check it worked:**
-
-```bash
-backend/.venv/bin/python scripts/neon.py run -- python ../scripts/leakage_check.py
-```
-
-- In the Gmail account's console, the project should list both branches, `production` and `redteam`.
-- Check that the owner's old password no longer connects.
-
-## 2. Sign in to gcloud as your personal account
+## 4. Sign in to gcloud as your personal account
 
 If gcloud isn't installed: `brew install --cask google-cloud-sdk`.
 
 ```bash
 gcloud auth login                              # pick polaashritha@gmail.com in the browser
 gcloud config set account polaashritha@gmail.com
+gcloud config set project <PROJECT_ID>
 gcloud auth list                               # the active account should be the Gmail one
+gcloud billing projects describe <PROJECT_ID> --format='value(billingEnabled)'    # expect: True
+gcloud billing projects describe <KEY_PROJECT> --format='value(billingEnabled)'   # expect: False
 ```
 
-The saved sign-in on the earlier machine had expired (2026-11-24).
-
-## 3. Create the GCP project, turn billing on and plan the budget
-
-```bash
-PROJECT_ID=finpilot-<something-unique>         # lowercase, digits, hyphens; globally unique
-gcloud projects create "$PROJECT_ID" --name "FinPilot"
-gcloud config set project "$PROJECT_ID"
-gcloud billing accounts list                   # your billing account's ID (create one in the console if none)
-gcloud billing projects link "$PROJECT_ID" --billing-account <BILLING_ACCOUNT_ID>
-gcloud billing projects describe "$PROJECT_ID" --format='value(billingEnabled)'   # expect: True
-```
-
-The deploy script refuses to run on a project without billing, and never turns billing on itself.
-
-**Budget.**
-- The script creates a budget alert: default **$5**, with emails at 50%, 90% and 100%. Set another
-  amount with `BUDGET_USD=<n>` when you run it.
-- Creating a budget needs the **Billing Account Administrator** (or Costs Manager) role on the
-  billing account. Whoever created the billing account has it.
-- A budget only alerts; it never stops spending. What bounds the bill is the cap of 2 instances.
-
-## 4. Create the deploy Gemini key in a project with billing off
-
-A Gemini key takes on its project's billing status. A key from a billed project is charged per
-token instead of hitting the free tier's limits. So the deployed app's key must come from a
-different project, one with billing **off**:
-
-```bash
-KEY_PROJECT=finpilot-gemini-<something-unique>
-gcloud projects create "$KEY_PROJECT" --name "FinPilot Gemini"            # don't link billing
-gcloud billing projects describe "$KEY_PROJECT" --format='value(billingEnabled)'   # expect: False
-```
-
-Then, in [Google AI Studio](https://aistudio.google.com/apikey) signed in as the Gmail account,
-create an API key **in that project**, and add both values to `.env`:
-
-```
-DEPLOY_GEMINI_API_KEY=<the new key>
-DEPLOY_GEMINI_PROJECT_ID=<KEY_PROJECT>
-```
-
-With `--apply`, the script refuses to deploy unless all of these hold:
-- the key differs from the eval key `GEMINI_API_KEY`;
-- `KEY_PROJECT` differs from `PROJECT_ID`;
-- `gcloud billing projects describe` shows billing off for `KEY_PROJECT`.
-
-If gcloud can't read that project's billing, the script refuses too. Only if you have checked
-billing is off yourself, override with `DEPLOY_KEY_PROJECT_UNBILLED=yes`.
-
-The separate key also keeps demo traffic from using up the eval key's daily limit (500 requests a
-day per project for the generator model).
+The deploy script refuses to run on a project without billing and never turns billing on itself.
+Creating the budget from the script needs the Billing Account Administrator (or Costs Manager) role
+on the billing account; whoever created the billing account has it.
 
 ## 5. Check every value the script needs is in `.env`
 
@@ -165,7 +108,7 @@ day per project for the generator model).
 | Key | What it is |
 |---|---|
 | `NEON_APP_DATABASE_URL` | `finpilot_app` on the pooled host, written by `scripts/neon.py setup` (never the owner URL) |
-| `DEPLOY_GEMINI_API_KEY`, `DEPLOY_GEMINI_PROJECT_ID` | Step 4 |
+| `DEPLOY_GEMINI_API_KEY`, `DEPLOY_GEMINI_PROJECT_ID` | Step 3 |
 | `OBSERVABILITY_SALT` | Hashes user ids in traces; any long random string |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Your Langfuse project |
 | `GOOGLE_APPLICATION_CREDENTIALS` | Path to the Firebase service-account key file, which must exist (outside the repo) |
@@ -179,7 +122,7 @@ PROJECT_ID=<PROJECT_ID> scripts/gcp_deploy.sh
 ```
 
 **Accounts:** Firebase (`documind-29040`), Langfuse (project "finpilot") and GitHub
-(AshrithaPola/FinPilot) are on your personal account. After step 1, Neon is too.
+(AshrithaPola/FinPilot) are on your personal account, and so is Neon (step 1).
 
 ## 6. Commit what you deploy
 
