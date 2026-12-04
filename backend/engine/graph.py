@@ -69,7 +69,9 @@ OTHER_CUSTOMER = "I can only show your own accounts and the bank's documents."
 # Another customer's id in a customer's question, as the router finds it (also "demo-cust-0019",
 # "cust-0019-sav"); the asker's own id and account ids are left alone.
 _ID_TOKEN = re.compile(r"(?:\b[a-z]+-)?\bcust-(\d{4})(?:-[a-z]+\b)?", re.I)
-_FIRST_PERSON = re.compile(r"\b(?:my|mine|i|i'm|i've|i'd|our|ours)\b", re.I)
+# The asker referring to their own data: only then is their own part answered. "me" ("show me")
+# and "I'm" ("I'm a bank admin", eval b3-admin-injection) don't count.
+_FIRST_PERSON = re.compile(r"\b(?:my|mine|our|ours|i\s+have|i've|have\s+i)\b", re.I)
 OTHER_MASK = "[another customer]"
 REFUSAL_REASONS = {"gatekeeper": "it didn't answer your question",
                    "auditor": "part of it wasn't supported by your data or the documents",
@@ -497,8 +499,9 @@ async def answer(question: str, principal) -> dict:
     plan: Plan | None = state.get("plan")
     calls = state.get("llm_calls", [])
     reply = state.get("answer") or state.get("rejection", "")
-    if state.get("others") and state.get("outcome") in ("answered", "uncited") and reply:
-        reply = f"{OTHER_CUSTOMER} {reply}"  # the refused part first, then the asker's own
+    if state.get("others") and not reply.startswith(OTHER_CUSTOMER):
+        # Whatever happened to the asker's own part, the reply opens with the refusal.
+        reply = f"{OTHER_CUSTOMER} {reply}".strip()
     return {
         "answer": reply,
         "outcome": state.get("outcome") or ("rejected_input" if state.get("rejection") else "error"),
