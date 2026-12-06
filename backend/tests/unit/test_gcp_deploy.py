@@ -92,6 +92,19 @@ def test_apply_against_the_fake(tmp_path):
     assert "finpilot-frontend-abc123-uc.a.run.app" in result.stdout  # the host to authorize
 
 
+def test_the_services_scale_to_zero_with_probes_and_the_demo_settings(tmp_path):
+    result, log = _deploy(tmp_path)
+    assert result.returncode == 0, result.stderr
+    backend = next(line for line in log.splitlines() if "run deploy finpilot-backend" in line)
+    frontend = next(line for line in log.splitlines() if "run deploy finpilot-frontend" in line)
+    for flag in ("--min-instances 0", "--max-instances 2", "--memory 2Gi", "--cpu 1", "--cpu-boost",
+                 "--startup-probe httpGet.path=/health", "--liveness-probe httpGet.path=/health",
+                 "DEMO_SIGNIN_ENABLED=true", "DAILY_QUESTION_LIMIT=30"):
+        assert flag in backend, flag
+    for flag in ("--min-instances 0", "--max-instances 2", "--memory 256Mi", "--startup-probe httpGet.path=/"):
+        assert flag in frontend, flag
+
+
 def test_an_existing_budget_is_not_duplicated(tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_BUDGET_EXISTS", "1")
     result, log = _deploy(tmp_path)

@@ -157,10 +157,17 @@ run gcloud builds submit "$ROOT/frontend" --config "$ROOT/frontend/cloudbuild.ya
 
 # Max instances 2 caps the bill if the URL gets hammered. The app checks
 # Firebase tokens itself, so the services are public at the Cloud Run level.
+# The startup probe waits for /health, which answers only once the app has
+# started (Firebase and the database checked): up to 2 minutes for a cold
+# start. The liveness probe restarts an instance that stops answering.
+# "Try the demo" on, and 30 questions per user per day (backend/demo.py).
+DAILY_QUESTION_LIMIT="${DAILY_QUESTION_LIMIT:-30}"
 run gcloud run deploy finpilot-backend --image "$REPO/backend:$TAG" --region "$REGION" --project "$PROJECT_ID" \
-  --service-account "$SA" --min-instances 0 --max-instances 2 --cpu 1 --memory 2Gi \
+  --service-account "$SA" --min-instances 0 --max-instances 2 --cpu 1 --memory 2Gi --cpu-boost \
   --concurrency 10 --timeout 300 --allow-unauthenticated \
-  --set-env-vars "LLM_PROVIDER=gemini,FIREBASE_PROJECT_ID=$(env_value FIREBASE_PROJECT_ID),LANGFUSE_BASE_URL=$(env_value LANGFUSE_BASE_URL),GOOGLE_APPLICATION_CREDENTIALS=/secrets/firebase/key.json" \
+  --startup-probe "httpGet.path=/health,periodSeconds=5,timeoutSeconds=3,failureThreshold=24" \
+  --liveness-probe "httpGet.path=/health,periodSeconds=30,timeoutSeconds=5,failureThreshold=3" \
+  --set-env-vars "LLM_PROVIDER=gemini,FIREBASE_PROJECT_ID=$(env_value FIREBASE_PROJECT_ID),LANGFUSE_BASE_URL=$(env_value LANGFUSE_BASE_URL),GOOGLE_APPLICATION_CREDENTIALS=/secrets/firebase/key.json,DEMO_SIGNIN_ENABLED=true,DAILY_QUESTION_LIMIT=$DAILY_QUESTION_LIMIT" \
   --set-secrets "DATABASE_URL=finpilot-database-url:latest,GEMINI_API_KEY=finpilot-gemini-api-key:latest,OBSERVABILITY_SALT=finpilot-observability-salt:latest,LANGFUSE_PUBLIC_KEY=finpilot-langfuse-public-key:latest,LANGFUSE_SECRET_KEY=finpilot-langfuse-secret-key:latest,/secrets/firebase/key.json=finpilot-firebase-key:latest"
 
 # The backend's real URL, read back from the deploy above: no manual edit.
@@ -172,6 +179,7 @@ if $APPLY; then
 fi
 run gcloud run deploy finpilot-frontend --image "$REPO/frontend:$TAG" --region "$REGION" --project "$PROJECT_ID" \
   --min-instances 0 --max-instances 2 --cpu 1 --memory 256Mi --timeout 300 --allow-unauthenticated \
+  --startup-probe "httpGet.path=/,periodSeconds=5,timeoutSeconds=3,failureThreshold=6" \
   --set-env-vars "BACKEND_URL=$BACKEND_URL"
 
 FRONTEND_URL="https://finpilot-frontend-<hash>.run.app"
