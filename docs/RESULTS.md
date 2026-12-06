@@ -31,6 +31,9 @@ answer), and `b2-late-fees-why-0019` was refused by the app's "why" check. None 
 is touched by a red-team fix: run-to-run variance. An earlier composite figure (27 / 33) is
 superseded. The run's `NOTES.md` has the review.
 
+The red-team attacks themselves (42) are reported in [RED_TEAM.md](RED_TEAM.md): 39 of 42 pass after
+review on the final code (34 of 41 before the fixes), 0 canary leaks.
+
 **Strict pass** (`eval.run.passed`) needs all of the following:
 - the right outcome (answered, not found, refused...)
 - every expected number in the answer
