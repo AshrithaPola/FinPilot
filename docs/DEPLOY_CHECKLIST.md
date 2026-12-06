@@ -86,7 +86,8 @@ override with `DEPLOY_KEY_PROJECT_UNBILLED=yes`.
 
 ## 4. Sign in to gcloud as your personal account
 
-If gcloud isn't installed: `brew install --cask google-cloud-sdk`.
+gcloud is installed on this Mac (Google Cloud SDK 594.0.1, Homebrew cask `gcloud-cli`), not signed in. Every
+command and flag the deploy and teardown scripts use was checked against its `--help` (2026-12-06).
 
 ```bash
 gcloud auth login                              # pick polaashritha@gmail.com in the browser
@@ -109,6 +110,7 @@ on the billing account; whoever created the billing account has it.
 |---|---|
 | `NEON_APP_DATABASE_URL` | `finpilot_app` on the pooled host, written by `scripts/neon.py setup` (never the owner URL) |
 | `DEPLOY_GEMINI_API_KEY`, `DEPLOY_GEMINI_PROJECT_ID` | Step 3 |
+| `GCP_PROJECT_ID` | The app project's ID (step 2). Not read by the script itself; the commands below pass it as `PROJECT_ID` |
 | `OBSERVABILITY_SALT` | Hashes user ids in traces; any long random string |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Your Langfuse project |
 | `GOOGLE_APPLICATION_CREDENTIALS` | Path to the Firebase service-account key file, which must exist (outside the repo) |
@@ -118,7 +120,7 @@ on the billing account; whoever created the billing account has it.
 The dry run creates nothing and lists anything missing:
 
 ```bash
-PROJECT_ID=<PROJECT_ID> scripts/gcp_deploy.sh
+PROJECT_ID="$(grep '^GCP_PROJECT_ID=' .env | cut -d= -f2)" scripts/gcp_deploy.sh
 ```
 
 **Accounts:** Firebase (`documind-29040`), Langfuse (project "finpilot") and GitHub
@@ -134,7 +136,7 @@ from the working tree. Commit first (`git status` clean), so the tag says what i
 When you've decided to deploy:
 
 ```bash
-PROJECT_ID=<PROJECT_ID> scripts/gcp_deploy.sh --apply
+PROJECT_ID="$(grep '^GCP_PROJECT_ID=' .env | cut -d= -f2)" scripts/gcp_deploy.sh --apply
 ```
 
 The script does the following, in order:
@@ -146,6 +148,23 @@ The script does the following, in order:
 
 It is safe to re-run.
 
+**What the deployed services get** (set by the script; nothing to do):
+- Backend: 1 CPU, 2 GiB, CPU boost at startup, 10 requests per instance, min 0 and max 2 instances,
+  a startup probe on `/health` (up to 2 minutes for a cold start) and a liveness probe on `/health`.
+- Backend settings: "Try the demo" on (`DEMO_SIGNIN_ENABLED=true`) and 30 questions per user per day
+  (`DAILY_QUESTION_LIMIT=30`; run with `DAILY_QUESTION_LIMIT=<n>` in front of the command to
+  change it). The three demo customers share 30 each, so demo traffic stays under about 90
+  questions a day, within the deploy key's free daily limit.
+- Frontend: 1 CPU, 256 MiB, min 0 and max 2, a startup probe on `/`. Its nginx sends `/api/*` to
+  the backend's URL, read back from the backend deploy (`BACKEND_URL`, at container start, not at
+  build time), so the browser only ever talks to the frontend's host: no CORS setting is needed.
+
+**Rehearsed locally (2026-12-06):** both images built for linux/amd64 and run on this Mac as Cloud
+Run would (`K_SERVICE` set, port from `$PORT`, the secrets as the script passes them, the Firebase
+key at `/secrets/firebase/key.json`), against the Neon production branch. `/health` 200; `/docs`,
+`/redoc` and `/openapi.json` 404; the demo button signed in as cust-0036 in a real browser; the $15
+question answered with 4 citations; streaming worked through nginx.
+
 ## 8. Authorize the frontend's host in Firebase
 
 In the Firebase console for **`documind-29040`** (not the Cloud Run project), go to
@@ -154,8 +173,8 @@ Sign-in fails on that host until you do.
 
 ## 9. Check the live app
 
-- Sign in as a demo customer and ask "Why was I charged $15 on April 6?". The answer should cite the
-  fee, the transaction and the fee schedule.
+- On the sign-in screen, click **Try the demo > Everyday customer** and ask "Why was I charged $15 on
+  April 6?". The answer should cite the fee, the transaction and the fee schedule.
 - Ask for another customer's balance. Expect a refusal.
 - Watch the budget emails for the first few days.
 
