@@ -53,8 +53,15 @@ has the Cloud Run deploy scripts, which have not been run.
     - C: another customer's id masked before any model, the refusal line always first.
     - D: future rates, false claims that the app acted, and a validator that judges only the
       answer's words.
-- **12 prep (not deployed).** `scripts/gcp_deploy.sh` and `scripts/gcp_teardown.sh` (dry run unless
-  `--apply`), the cost estimate in `docs/DEPLOY.md`, and Docker images built in CI.
+- **12 prep (not deployed).**
+  - `scripts/gcp_deploy.sh` and `scripts/gcp_teardown.sh` (dry run unless `--apply`), every gcloud
+    flag checked against gcloud 594, startup and liveness probes, and the cost estimate in
+    `docs/DEPLOY.md`.
+  - **"Try the demo":** `POST /demo/sign-in` mints a Firebase custom token for one of the three
+    demo customers only (never staff), after re-checking the user row. Rate-limited, and off with
+    `DEMO_SIGNIN_ENABLED=false`.
+  - A per-user daily question cap (`DAILY_QUESTION_LIMIT`, default 30), counted from `traces`.
+  - Both images rehearsed locally as Cloud Run would run them, against Neon production.
 
 ### Key results ([docs/RESULTS.md](docs/RESULTS.md))
 
