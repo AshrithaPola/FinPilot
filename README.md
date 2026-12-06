@@ -184,6 +184,27 @@ Firebase ID token, then loads the user's row on every request: org, teams, role,
   with no context sees nothing.
 - **Owner credentials never reach the app.** Migrations run as a separate one-shot step.
 
+### "Try the demo" and usage caps
+
+The live site's sign-in screen has a **Try the demo** button for each of the three synthetic demo
+customers, so a visitor can use the app without an account.
+
+- **How it works.** `POST /demo/sign-in {"customer_id": ...}` returns a Firebase custom token, and
+  the frontend signs in with it (`signInWithCustomToken`). From then on it's an ordinary session:
+  the ID token goes through the same checks, and the user row decides everything (role viewer,
+  clearance 0, that customer's data only, under the same RLS).
+- **Customers only.** Tokens are minted only for the three demo customers (`backend/demo.py`
+  `DEMO_CUSTOMERS`), never staff or admin. The Firebase account is found by its reserved `.test`
+  email, and its user row is checked again before minting: active, role viewer, clearance 0, the
+  same customer.
+- **Rate-limited:** 5 sign-ins per client per 10 minutes, and 60 per instance per hour, in memory
+  (`DEMO_SIGNIN_PER_CLIENT`, `DEMO_SIGNIN_WINDOW_S`, `DEMO_SIGNIN_PER_INSTANCE_HOUR`).
+- **Switchable off:** `DEMO_SIGNIN_ENABLED=false` (on by default) makes it a 404.
+- **Daily question cap:** every user gets `DAILY_QUESTION_LIMIT` questions a day (default 30; 0 =
+  no cap), counted from the `traces` table, so it holds across instances. A demo account is shared
+  by every visitor who picks it, so with three demo customers the demo traffic is at most 90
+  questions a day, within the Gemini free tier's daily limit. Over the cap, the chat says so.
+
 ### Setting up the first admin
 
 1. In Firebase, enable email/password sign-in and create the user.
@@ -225,6 +246,7 @@ budget alert. `scripts/gcp_teardown.sh` removes everything it created.
 | `POST /feedback` | Thumbs up or down on an answer |
 | `GET /admin/traces`, `/admin/logs`, `/admin/stats` | Traces and the query log of the admin's org |
 | `GET /me`, `GET /health` | Who the token belongs to; liveness |
+| `POST /demo/sign-in` | A Firebase custom token for a demo customer ("Try the demo"; no sign-in needed, rate-limited) |
 
 ## Known limitations
 

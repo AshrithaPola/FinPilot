@@ -53,3 +53,19 @@ def get_market_tools():
     from tools.market import MarketTools
 
     return MarketTools(get_store().engine)
+
+
+@lru_cache
+def get_demo_accounts():
+    """The demo sign-in's Firebase calls, on the token checker's Firebase app."""
+    from demo import FirebaseDemoAccounts
+
+    return FirebaseDemoAccounts(get_token_checker()._app)
+
+
+@lru_cache
+def get_demo_limiter():
+    from demo import RateLimiter
+
+    s = get_settings()
+    return RateLimiter(s.demo_signin_per_client, s.demo_signin_window_s, s.demo_signin_per_instance_hour)

@@ -214,3 +214,20 @@ def add_text_document(text: str, filename: str, *, org_id: str, clearance: int =
     store = deps.get_store().scoped(Access(org_id=org_id, clearance=clearance, role="admin"))
     asyncio.run(store.add_document(chunks, team_id=None, clearance=clearance, uploaded_by=None))
     return chunks[0].doc_id
+
+
+class FakeDemoAccounts:
+    """Stands in for demo.FirebaseDemoAccounts: `uids` maps a demo email to a
+    Firebase uid, and the custom token is "token:<uid>", which
+    FakeTokenChecker accepts as that uid's ID token. Records each mint."""
+
+    def __init__(self, uids: dict[str, str] | None = None):
+        self.uids = dict(uids or {})
+        self.minted: list[str] = []
+
+    def uid_for_email(self, email: str) -> str | None:
+        return self.uids.get(email)
+
+    def custom_token(self, uid: str) -> str:
+        self.minted.append(uid)
+        return f"token:{uid}"

@@ -11,12 +11,13 @@ Endpoints:
     GET  /admin/logs    — recent query logs of the admin's org (admins only)
     GET  /admin/stats   — the same org's outcome counts + latency percentiles
     GET  /me            — who the token belongs to and whether they're set up
+    POST /demo/sign-in  — a Firebase custom token for a demo customer ("Try the demo"; demo.py)
     GET  /health        — liveness
 
 Locally FastAPI also serves /docs, /redoc and /openapi.json; on Cloud Run
 (K_SERVICE set) those are off, so the deployed API doesn't publish its schema.
 
-Every endpoint except /me and /health requires a signed-in, set-up user
+Every endpoint except /me, /health and /demo/sign-in requires a signed-in, set-up user
 (auth.get_principal: 401 without a valid token, 403 if not set up); /admin/*
 also checks with Firebase that the token wasn't revoked.
 """
@@ -28,7 +29,7 @@ import re
 from contextlib import asynccontextmanager
 from functools import partial
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
@@ -38,6 +39,7 @@ from config import get_settings
 from db import session as db
 import deps
 from deps import get_store
+import demo
 from llm import classify_error, track_usage
 import observability
 import tracing
@@ -76,7 +78,7 @@ app = FastAPI(title="FinPilot API", lifespan=lifespan, **_NO_DOCS)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_origins=[o.strip() for o in get_settings().cors_origins.split(",") if o.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -105,6 +107,16 @@ FRIENDLY_ERRORS = {
     "daily_quota": ("The model's free daily limit is used up. Please try again tomorrow.", False),
     "internal": ("Something went wrong on our side while answering. Please try again.", True),
 }
+
+
+async def _over_daily_limit(principal: Principal) -> str | None:
+    """The friendly message if the caller has used today's questions, else None."""
+    limit = get_settings().daily_question_limit
+    store = get_store()
+    if not limit or store is None:
+        return None
+    used = await asyncio.to_thread(demo.questions_today, store.engine, principal, principal.user_id)
+    return demo.DAILY_LIMIT_MESSAGE.format(limit=limit) if used >= limit else None
 
 # The stage a customer sees for each engine node and agent (live, over SSE).
 NODE_LABELS = {"plan": "Planning", "replan": "Re-planning", "summarize": "Writing the answer",
@@ -217,7 +229,11 @@ async def ask(request: AskRequest, principal: Principal = Depends(get_principal)
     """The reasoning engine: plan, run the agents as the caller, answer with
     citations, check the answer. Returns the answer with its plan and steps,
     citations, the validators' verdicts, the stage timeline, the LLM calls
-    and the trace id, and `query_id` for feedback."""
+    and the trace id, and `query_id` for feedback. 429 once the caller has
+    used today's questions (DAILY_QUESTION_LIMIT)."""
+    if message := await _over_daily_limit(principal):
+        return JSONResponse(status_code=429, content={"detail": message, "error": "daily_user_limit",
+                                                      "retryable": False})
     try:
         result = await _run_ask(request.question, principal)
     except AskFailed as failure:
@@ -238,7 +254,11 @@ async def ask_stream(request: AskRequest, principal: Principal = Depends(get_pri
         {"type": "error", "kind", "message", "retryable"}
 
     The answer itself arrives once, in "done", after the validators passed it:
-    nothing unchecked is ever shown."""
+    nothing unchecked is ever shown. Over the daily question cap, the one
+    event is an error of kind "daily_user_limit"."""
+    if message := await _over_daily_limit(principal):
+        limited = {"type": "error", "kind": "daily_user_limit", "message": message, "retryable": False}
+        return StreamingResponse(iter([_sse(limited)]), media_type="text/event-stream")
     queue: asyncio.Queue = asyncio.Queue()
 
     def listen(event: dict) -> None:
@@ -352,6 +372,36 @@ async def me(body: dict = Depends(get_me)):
     # The demo's "today" (the synthetic data's last day), so the UI can show
     # it before the first question.
     return {**body, "demo_today": get_settings().demo_today.isoformat()}
+
+
+class DemoSignInRequest(BaseModel):
+    customer_id: str = Field(max_length=32)
+
+
+@app.post("/demo/sign-in")
+async def demo_sign_in(body: DemoSignInRequest, request: Request):
+    """A Firebase custom token for one of the demo customers, so a visitor can
+    try the live app ("Try the demo"). Never for staff or admin; the user row
+    is checked before a token is minted. 404 when DEMO_SIGNIN_ENABLED=false,
+    429 over the rate limit."""
+    settings = get_settings()
+    if not settings.demo_signin_enabled:
+        raise HTTPException(status_code=404, detail="The demo sign-in is off.")
+    if body.customer_id not in demo.DEMO_CUSTOMERS:
+        raise HTTPException(status_code=400, detail="Not a demo customer.")
+    client = demo.client_key(request.headers.get("x-forwarded-for"),
+                             request.client.host if request.client else None)
+    if not deps.get_demo_limiter().allow(client):
+        raise HTTPException(status_code=429, detail="Too many demo sign-ins. Please wait a few minutes.",
+                            headers={"Retry-After": str(settings.demo_signin_window_s)})
+    accounts = deps.get_demo_accounts()
+    uid = await asyncio.to_thread(accounts.uid_for_email, demo.DEMO_EMAIL.format(customer=body.customer_id))
+    user = await asyncio.to_thread(get_store().get_user, uid) if uid else None
+    if reason := demo.refusal(body.customer_id, user):
+        logger.warning("Demo sign-in refused for %s: %s", body.customer_id, reason)
+        raise HTTPException(status_code=503, detail="The demo accounts aren't set up.")
+    token = await asyncio.to_thread(accounts.custom_token, uid)
+    return {"token": token, "customer_id": body.customer_id}
 
 
 @app.get("/health")

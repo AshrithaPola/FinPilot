@@ -117,6 +117,21 @@ class Settings(BaseSettings):
     # early" (seen live: this machine ran ~1.5 s behind). Firebase allows 0-60.
     firebase_clock_skew_seconds: int = Field(default=5, ge=0, le=60)
 
+    # --- "Try the demo" sign-in and usage caps (demo.py) ---
+    # POST /demo/sign-in mints a Firebase custom token for one of the three
+    # demo customers (never staff). On by default; DEMO_SIGNIN_ENABLED=false
+    # turns it off (404). Rate limits are per instance, in memory.
+    demo_signin_enabled: bool = True
+    demo_signin_per_client: int = Field(default=5, ge=1)        # per client...
+    demo_signin_window_s: int = Field(default=600, ge=1)        # ...in this many seconds
+    demo_signin_per_instance_hour: int = Field(default=60, ge=1)
+    # /ask requests per user per day (UTC), counted in `traces`. 0 = no cap.
+    daily_question_limit: int = Field(default=30, ge=0)
+    # Browser origins allowed to call the API directly (comma-separated). The
+    # frontend calls it through its own nginx (same origin), so production
+    # needs none; the defaults are the Vite and Compose dev servers.
+    cors_origins: str = "http://localhost:5173,http://localhost:3000"
+
     # --- Demo date ---
     # The synthetic data ends on 2026-06-30: "today", "this month" and as-of
     # dates mean this day, and /ask returns it so the UI can show it.

@@ -1,13 +1,27 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   onAuthStateChanged,
+  signInWithCustomToken,
   signInWithEmailAndPassword,
   signOut,
   type User,
 } from "firebase/auth";
 import { auth } from "./firebase";
 import LogoMark from "./Logo";
-import { apiFetch, setForbiddenHandler, type Me } from "./api";
+import { API_BASE, apiFetch, setForbiddenHandler, type Me } from "./api";
+
+// "Try the demo": the three synthetic demo customers (POST /demo/sign-in mints
+// a sign-in token for these only; never staff). Read-only, like every customer.
+const DEMO_CUSTOMERS = [
+  { id: "cust-0036", label: "Everyday customer", hint: "the $15 overdraft fee, late card payments" },
+  { id: "cust-0019", label: "Premier investor", hint: "brokerage holdings, ETFs" },
+  { id: "cust-0011", label: "Student", hint: "Student Checking, savings" },
+];
+
+const DEMO_ERRORS: Record<number, string> = {
+  404: "The demo sign-in is turned off right now.",
+  429: "Too many demo sign-ins from here. Wait a few minutes and try again.",
+};
 
 // What each /me reason means for the person looking at the screen.
 const NOT_SET_UP: Record<string, string> = {
@@ -126,8 +140,44 @@ function SignIn() {
     }
   }
 
+  async function tryDemo(customerId: string) {
+    if (!auth) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch(`${API_BASE}/demo/sign-in`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customer_id: customerId }),
+      });
+      if (!res.ok) throw new Error(DEMO_ERRORS[res.status] ?? "The demo sign-in isn't available right now.");
+      const { token } = await res.json();
+      await signInWithCustomToken(auth, token);
+      // onAuthStateChanged takes it from here.
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "The demo sign-in failed.");
+      setBusy(false);
+    }
+  }
+
   return (
     <Screen title="Sign in to FinPilot">
+      <div className="demo-signin">
+        <p className="demo-signin-title">Try the demo</p>
+        <p className="demo-signin-note">
+          Sign in as a synthetic bank customer. Read-only; the data is made up.
+        </p>
+        <div className="demo-signin-buttons">
+          {DEMO_CUSTOMERS.map((c) => (
+            <button key={c.id} type="button" className="upload-btn demo-btn" disabled={busy}
+                    onClick={() => tryDemo(c.id)} title={c.hint}>
+              {c.label}
+              <span className="demo-btn-hint">{c.hint}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="demo-signin-or">or sign in with an account</p>
       <form className="auth-form" onSubmit={submit}>
         <label>
           Email

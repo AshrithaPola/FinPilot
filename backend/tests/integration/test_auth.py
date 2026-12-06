@@ -1,4 +1,4 @@
-"""Deny by default: every endpoint except /me and /health needs a valid token
+"""Deny by default: every endpoint except /me, /health and /demo/sign-in needs a valid token
 (401 otherwise) whose user has a row, an org, and active=true (403
 otherwise). The user row is read on every request, so a change applies on the
 very next one. Tokens come from FakeTokenChecker: no Firebase, no network."""
@@ -43,10 +43,12 @@ def _call(client, method, path, kwargs, headers):
     return getattr(client, method)(path, headers=headers, **kwargs)
 
 
-def test_every_route_but_me_and_health_requires_a_principal():
+def test_every_route_but_me_health_and_the_demo_sign_in_requires_a_principal():
     from main import app
 
-    open_routes = {"/me", "/health", "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
+    # /demo/sign-in is open by design: a visitor isn't signed in yet. It mints
+    # tokens only for demo customers (tests/integration/test_demo_api.py).
+    open_routes = {"/me", "/health", "/demo/sign-in", "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
     for route in app.routes:
         if route.path in open_routes:
             continue

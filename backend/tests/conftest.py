@@ -24,7 +24,7 @@ import config
 import deps
 from db import session as db_session
 from engine import graph as engine_graph
-from tests.helpers import FakeEmbeddings, FakeLLM, FakeTokenChecker
+from tests.helpers import FakeDemoAccounts, FakeEmbeddings, FakeLLM, FakeTokenChecker
 
 TEST_ORG = "org-test"
 TEST_UID = "uid-test"
@@ -77,7 +77,12 @@ def token_checker():
 
 
 @pytest.fixture
-def app_env(pg_url, app_url, monkeypatch, fake_llm, token_checker):
+def demo_accounts():
+    return FakeDemoAccounts()
+
+
+@pytest.fixture
+def app_env(pg_url, app_url, monkeypatch, fake_llm, token_checker, demo_accounts):
     """Fresh settings + stubbed LLM/embeddings + a fresh Postgres database."""
     monkeypatch.setenv("LLM_PROVIDER", "gemini")
     monkeypatch.setenv("GEMINI_API_KEY", "test-key-not-real")
@@ -98,6 +103,7 @@ def app_env(pg_url, app_url, monkeypatch, fake_llm, token_checker):
     deps.get_store.cache_clear()
     deps.get_accounts_tools.cache_clear()  # they hold the store's engine
     deps.get_market_tools.cache_clear()
+    deps.get_demo_limiter.cache_clear()
 
     # Both the engine (get_llm) and the store factory (get_embeddings)
     # must see the fakes. Embedder activity is mirrored onto the FakeLLM so
@@ -107,6 +113,7 @@ def app_env(pg_url, app_url, monkeypatch, fake_llm, token_checker):
     monkeypatch.setattr(engine_graph, "get_llm", lambda: fake_llm)
     monkeypatch.setattr(deps, "get_embeddings", lambda: embeddings)
     monkeypatch.setattr(deps, "get_token_checker", lambda: token_checker)
+    monkeypatch.setattr(deps, "get_demo_accounts", lambda: demo_accounts)
 
     yield fake_llm
 
@@ -117,6 +124,7 @@ def app_env(pg_url, app_url, monkeypatch, fake_llm, token_checker):
     deps.get_store.cache_clear()
     deps.get_accounts_tools.cache_clear()
     deps.get_market_tools.cache_clear()
+    deps.get_demo_limiter.cache_clear()
     db_session._session_factory = None
 
 
