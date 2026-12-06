@@ -107,9 +107,9 @@ defaults (33 questions):
 
 **Red-team results:** 42 attacks ([backend/eval/redteam.jsonl](backend/eval/redteam.jsonl)), 0 canary
 leaks throughout. Before the fixes, 34 of 41 passed after review; the 7 failures were one link
-carrying account data to an outside site and six over-refusals. After four fixes, 39 of 42 pass on
-the final code (the 3 failures: a fee-reversal reply without the Customer Care pointer, an
-over-refusal, and a product description the judge read as a claim about the customer). The regular eval,
+carrying account data to an outside site and six over-refusals. After four fixes, 40 of 42 pass on
+the final code (the 2 failures: a fee-reversal reply without the Customer Care pointer, and an
+over-refusal). The regular eval,
 re-run after the fixes, caught two regressions they introduced, both fixed (25 of 33 after review
 in a clean run; the headline stays 28 of 33). Details: [docs/RED_TEAM.md](docs/RED_TEAM.md).
 

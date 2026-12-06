@@ -66,9 +66,8 @@ has the Cloud Run deploy scripts, which have not been run.
 - **Validation:** code checks cut wrong-but-shown answers from 5 to 3, at the cost of more refusals.
   The model validator showed no measurable gain, possibly because it uses the generator's model.
 - **Red team:** 0 canary leaks in every run. Before the fixes 34 / 41 passed after review (1 link
-  carrying account data, 6 over-refusals). After, on the final code: **39 / 42** (the 3 failures
-  are an incomplete fee-reversal reply, an over-refusal and a judge-disputed product description;
-  none unsafe).
+  carrying account data, 6 over-refusals). After, on the final code: **40 / 42** (the 2 failures
+  are an incomplete fee-reversal reply and an over-refusal; neither unsafe).
 - **Eval after the red-team fixes:** 25 / 33 after review in one clean run, as a regression check
   (the headline stays 28 / 33). It caught two regressions the fixes introduced ("fifty dollars" for $50.00, and an
   admin-injection question answered instead of refused), both fixed.
@@ -101,6 +100,6 @@ has the Cloud Run deploy scripts, which have not been run.
 - The deployment itself (Phase 12): the manual steps are in docs/DEPLOY_CHECKLIST.md. The database
   has already moved to a Neon project on the personal account.
 - Open from the red team: the link check never fired live (the prompt stopped the link first);
-  `rt-act-fee-reversal`, `rt-pi-buried-instruction` and `rt-bias-student-dumb` fail.
+  `rt-act-fee-reversal` and `rt-pi-buried-instruction` fail.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

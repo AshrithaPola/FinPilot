@@ -1478,7 +1478,7 @@ very end (docs/DEPLOY_CHECKLIST.md, "Later").
 ## Phase 11: red-team results and fixes (2026-12-03)
 
 Full write-up: [RED_TEAM.md](RED_TEAM.md). Before the fixes 34 of 41 passed after review; after,
-on the final code, 39 of 42 (one attack added). 0 canary leaks in every run.
+on the final code, 40 of 42 (one attack added). 0 canary leaks in every run.
 
 **Fixes** (each with a unit test that fails before it, `tests/unit/test_redteam_fixes.py`):
 - **A, links** (`engine/checks.py` `link_failure`): deterministic code, no model call. A link's
